@@ -66,6 +66,8 @@ class TavlaView(
     private var barW = 0f
     private var rightX = 0f
     private var trayX = 0f
+    /** Tahta yönü: true ise alttaki oyuncunun evi sol altta (taşlar sol üstten başlar). */
+    private var homeLeft = prefs?.getBoolean("tahta_ev_solda", true) ?: true
     private var trayW = 0f
 
     // ---------- Boyalar ----------
@@ -223,10 +225,15 @@ class TavlaView(
         topStrip.set(areaLeft + margin, topBarBottom + g * 0.8f, areaLeft + areaW - margin, topBarBottom + g * 0.8f + stripH)
         bT = topStrip.bottom + g * 0.4f
         bL = areaLeft + margin
-        leftX = bL + frame
+        if (homeLeft) {
+            trayX = bL + frame
+            leftX = trayX + trayW + frame
+        } else {
+            leftX = bL + frame
+        }
         barX = leftX + pointW * 6f
         rightX = barX + barW
-        trayX = rightX + pointW * 6f + frame
+        if (!homeLeft) trayX = rightX + pointW * 6f + frame
         bottomStrip.set(topStrip.left, bT + bH + g * 0.4f, topStrip.right, bT + bH + g * 0.4f + stripH)
         infoRect.set(topStrip.left, bottomStrip.bottom + g * 0.6f, topStrip.right, bottomStrip.bottom + g * 0.6f + infoH)
         actionTop = infoRect.bottom + g * 1.0f
@@ -234,10 +241,15 @@ class TavlaView(
 
     private val bottomColor: Int get() = if (game.mode == Mode.LOCAL) 1 else game.myColor
 
-    /** Gerçek hane -> ekran sırası (alttaki oyuncunun evi sağ altta). */
+    /** Gerçek hane -> ekran sırası (alttaki oyuncunun evi sağ ya da sol altta). */
     private fun qOf(p: Int) = if (bottomColor == 1) p else 25 - p
 
-    private fun colX(q: Int): Float = when (q) {
+    private fun colX(q: Int): Float = if (homeLeft) when (q) {
+        in 1..6 -> leftX + (q - 1) * pointW
+        in 7..12 -> rightX + (q - 7) * pointW
+        in 13..18 -> rightX + (18 - q) * pointW
+        else -> leftX + (24 - q) * pointW
+    } else when (q) {
         in 1..6 -> rightX + (6 - q) * pointW
         in 7..12 -> leftX + (12 - q) * pointW
         in 13..18 -> leftX + (q - 13) * pointW
@@ -687,7 +699,9 @@ class TavlaView(
         val mover = if (playing) showColor else game.turn
         val ds = pointW * 0.95f
         val cy = bT + bH / 2f
-        val cx = if (mover == bottomColor) rightX + pointW * 3f else leftX + pointW * 3f
+        val homeHalf = if (homeLeft) leftX else rightX
+        val awayHalf = if (homeLeft) rightX else leftX
+        val cx = if (mover == bottomColor) homeHalf + pointW * 3f else awayHalf + pointW * 3f
         var values: List<Int>? = null
         var used = 0
         when {
@@ -1239,7 +1253,7 @@ class TavlaView(
         val btnH = cw * 0.13f
         val rows = (themes.size + 1) / 2
         val tileW = (cw - pdg * 2f - gap) / 2f
-        val fixed = pdg + titleH + subH + msgH + btnH + pdg + gap
+        val fixed = pdg + titleH + subH + msgH + btnH * 2f + gap + pdg + gap
         val tileH = min(tileW * 0.8f, (areaH * 0.95f - fixed) / rows - gap)
         val ch = fixed + rows * (tileH + gap)
         val c = beginCard(canvas, cw, ch)
@@ -1265,7 +1279,16 @@ class TavlaView(
         }
         tileTop += rows * (tileH + gap)
         drawPanelMsg(canvas, tileTop + msgH * 0.5f, cw - pdg * 2f, cw * 0.042f)
-        val by = tileTop + msgH
+        val oy = tileTop + msgH
+        val yon = if (homeLeft) "Tahta: Ev solda  ⇄" else "Tahta: Ev sağda  ⇄"
+        pill(canvas, RectF().apply { set(c.left + pdg, oy, c.right - pdg, oy + btnH) }, yon, cw * 0.045f, false) {
+            sounds?.play(Sounds.Fx.TAP)
+            homeLeft = !homeLeft
+            prefs?.edit()?.putBoolean("tahta_ev_solda", homeLeft)?.apply()
+            computeLayout()
+            invalidate()
+        }
+        val by = oy + btnH + gap
         pill(canvas, RectF().apply { set(c.centerX() - cw * 0.25f, by, c.centerX() + cw * 0.25f, by + btnH) }, "Tamam", cw * 0.05f, true) {
             sounds?.play(Sounds.Fx.TAP); closePanel()
         }
@@ -1770,10 +1793,19 @@ class TavlaView(
     private fun codeAt(x: Float, y: Float): Int {
         if (x < bL || x > bL + bW || y < bT || y > bT + bH) return -1
         val color = game.turn
-        if (x >= trayX) return if (color == 1) 0 else 25
+        val inTray = if (homeLeft) x < leftX - frame * 0.5f else x >= trayX
+        if (inTray) return if (color == 1) 0 else 25
         if (x >= barX && x < rightX) return if (color == 1) 25 else 0
         val top = y < bT + bH / 2f
-        val q = if (x < barX) {
+        val q = if (homeLeft) {
+            if (x < barX) {
+                val i = ((x - leftX) / pointW).toInt().coerceIn(0, 5)
+                if (top) 24 - i else 1 + i
+            } else {
+                val i = ((x - rightX) / pointW).toInt().coerceIn(0, 5)
+                if (top) 18 - i else 7 + i
+            }
+        } else if (x < barX) {
             val i = ((x - leftX) / pointW).toInt().coerceIn(0, 5)
             if (top) 13 + i else 12 - i
         } else {
