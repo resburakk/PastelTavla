@@ -60,8 +60,8 @@ jobs:
       - name: Sürüm olarak yayınla (telefondan kolay indirme)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Pastel Tavla v1.0.${{ github.run_number }} (sürüm kodu ${{ github.run_number }})
+          tag_name: v1.1.${{ github.run_number }}
+          name: Pastel Tavla v1.1.${{ github.run_number }} (sürüm kodu ${{ github.run_number }})
           files: |
             PastelTavla.apk
             PastelTavla.aab

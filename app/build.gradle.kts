@@ -13,7 +13,7 @@ android {
         targetSdk = 36          // Google Play: yeni uygulamalar Android 16 (API 36) hedeflemeli
         // Play her yüklemede daha büyük bir sürüm kodu ister: GitHub derlemesi bunu otomatik artırır.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        versionName = "1.1"
     }
 
     // Google Play yükleme anahtarı (GitHub Secrets'tan gelir: KEYSTORE_B64, KEYSTORE_PASSWORD).

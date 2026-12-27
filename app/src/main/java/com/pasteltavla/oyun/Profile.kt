@@ -11,6 +11,8 @@ class Profile(private val prefs: SharedPreferences?) {
     var themeId = "pastel"
         private set
     var soundOn = true
+    /** Evin yeri: 0 otomatik (masadaki gibi), 1 hep sağda, 2 hep solda */
+    var homeSide = 0
 
     /** Seviye başına galibiyet / beraberlik / mağlubiyet */
     private val aiStats = Array(Level.values().size) { IntArray(3) }
@@ -72,6 +74,7 @@ class Profile(private val prefs: SharedPreferences?) {
             .putString("pr_unlocked", unlocked.joinToString(","))
             .putString("pr_theme", themeId)
             .putBoolean("pr_sound", soundOn)
+            .putInt("pr_home", homeSide)
             .putString("pr_ai", aiStats.joinToString(";") { it.joinToString(",") })
             .putString("pr_online", onlineStats.joinToString(","))
             .putString("pr_id", playerId)
@@ -85,6 +88,9 @@ class Profile(private val prefs: SharedPreferences?) {
         themeId = Themes.byId(p.getString("pr_theme", "pastel")).id
         if (!isUnlocked(Themes.byId(themeId))) themeId = "pastel"
         soundOn = p.getBoolean("pr_sound", true)
+        // Eski sürümde "Ev sağda" seçilmişse o seçim korunur, yoksa Otomatik
+        homeSide = if (p.contains("pr_home")) p.getInt("pr_home", 0).coerceIn(0, 2)
+            else if (!p.getBoolean("tahta_ev_solda", true)) 1 else 0
         playerId = p.getString("pr_id", "") ?: ""
         try {
             p.getString("pr_ai", null)?.split(";")?.forEachIndexed { i, row ->

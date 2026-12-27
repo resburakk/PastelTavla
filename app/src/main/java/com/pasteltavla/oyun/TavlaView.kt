@@ -61,14 +61,23 @@ class TavlaView(
     private var pointW = 0f
     private var pointH = 0f
     private var chk = 0f
-    private var leftX = 0f
-    private var barX = 0f
     private var barW = 0f
-    private var rightX = 0f
-    private var trayX = 0f
-    /** Tahta yönü: true ise alttaki oyuncunun evi sol altta (taşlar sol üstten başlar). */
-    private var homeLeft = prefs?.getBoolean("tahta_ev_solda", true) ?: true
     private var trayW = 0f
+
+    /**
+     * Tahta yönü: true ise alttaki oyuncunun evi sol altta (taşlar sol üstten başlar).
+     * Otomatik (masadaki gibi): kendi evin sol altta; online'da siyahla oynayan karşıda
+     * oturuyormuş gibi tahtayı 180° döndürülmüş görür, onun evi sağ altta olur.
+     */
+    private val homeLeft: Boolean get() = when (profile.homeSide) {
+        1 -> false
+        2 -> true
+        else -> !(game.mode == Mode.ONLINE && game.myColor == -1)
+    }
+    private val leftX: Float get() = if (homeLeft) bL + frame * 2f + trayW else bL + frame
+    private val barX: Float get() = leftX + pointW * 6f
+    private val rightX: Float get() = barX + barW
+    private val trayX: Float get() = if (homeLeft) bL + frame else rightX + pointW * 6f + frame
 
     // ---------- Boyalar ----------
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -225,15 +234,6 @@ class TavlaView(
         topStrip.set(areaLeft + margin, topBarBottom + g * 0.8f, areaLeft + areaW - margin, topBarBottom + g * 0.8f + stripH)
         bT = topStrip.bottom + g * 0.4f
         bL = areaLeft + margin
-        if (homeLeft) {
-            trayX = bL + frame
-            leftX = trayX + trayW + frame
-        } else {
-            leftX = bL + frame
-        }
-        barX = leftX + pointW * 6f
-        rightX = barX + barW
-        if (!homeLeft) trayX = rightX + pointW * 6f + frame
         bottomStrip.set(topStrip.left, bT + bH + g * 0.4f, topStrip.right, bT + bH + g * 0.4f + stripH)
         infoRect.set(topStrip.left, bottomStrip.bottom + g * 0.6f, topStrip.right, bottomStrip.bottom + g * 0.6f + infoH)
         actionTop = infoRect.bottom + g * 1.0f
@@ -1253,7 +1253,8 @@ class TavlaView(
         val btnH = cw * 0.13f
         val rows = (themes.size + 1) / 2
         val tileW = (cw - pdg * 2f - gap) / 2f
-        val fixed = pdg + titleH + subH + msgH + btnH * 2f + gap + pdg + gap
+        val homeH = cw * 0.245f
+        val fixed = pdg + titleH + subH + homeH + msgH + btnH + pdg + gap
         val tileH = min(tileW * 0.8f, (areaH * 0.95f - fixed) / rows - gap)
         val ch = fixed + rows * (tileH + gap)
         val c = beginCard(canvas, cw, ch)
@@ -1278,20 +1279,57 @@ class TavlaView(
             buttons.add(Btn(r) { onThemeTile(t) })
         }
         tileTop += rows * (tileH + gap)
+        drawHomeSide(canvas, c.left + pdg, tileTop, cw - pdg * 2f, homeH, cw)
+        tileTop += homeH
         drawPanelMsg(canvas, tileTop + msgH * 0.5f, cw - pdg * 2f, cw * 0.042f)
-        val oy = tileTop + msgH
-        val yon = if (homeLeft) "Tahta: Ev solda  ⇄" else "Tahta: Ev sağda  ⇄"
-        pill(canvas, RectF().apply { set(c.left + pdg, oy, c.right - pdg, oy + btnH) }, yon, cw * 0.045f, false) {
-            sounds?.play(Sounds.Fx.TAP)
-            homeLeft = !homeLeft
-            prefs?.edit()?.putBoolean("tahta_ev_solda", homeLeft)?.apply()
-            computeLayout()
-            invalidate()
-        }
-        val by = oy + btnH + gap
+        val by = tileTop + msgH
         pill(canvas, RectF().apply { set(c.centerX() - cw * 0.25f, by, c.centerX() + cw * 0.25f, by + btnH) }, "Tamam", cw * 0.05f, true) {
             sounds?.play(Sounds.Fx.TAP); closePanel()
         }
+    }
+
+    /** "Evin yeri" seçimi: Otomatik (masadaki gibi) / Sağda / Solda */
+    private fun drawHomeSide(canvas: Canvas, left: Float, top: Float, w: Float, h: Float, cw: Float) {
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.color = Palette.text
+        textPaint.textSize = cw * 0.044f
+        canvas.drawText("Evin yeri", left, top + h * 0.2f, textPaint)
+        textPaint.color = Palette.textSoft
+        textPaint.textSize = cw * 0.032f
+        val hint = when (profile.homeSide) {
+            1 -> "Ev hep sağ altta"
+            2 -> "Ev hep sol altta"
+            else -> "Masadaki gibi: rakip tahtayı karşıdan görür"
+        }
+        canvas.drawText(hint, left, top + h * 0.38f, textPaint)
+        val labels = arrayOf("Otomatik", "Sağda", "Solda")
+        val segTop = top + h * 0.47f
+        val segH = h * 0.42f
+        val outer = RectF().apply { set(left, segTop, left + w, segTop + segH) }
+        paint.color = Palette.board
+        canvas.drawRoundRect(outer, segH / 2f, segH / 2f, paint)
+        val sw = w / 3f
+        for (i in 0..2) {
+            val r = RectF().apply { set(left + i * sw + segH * 0.08f, segTop + segH * 0.08f, left + (i + 1) * sw - segH * 0.08f, segTop + segH * 0.92f) }
+            val sel = profile.homeSide == i
+            if (sel) {
+                paint.color = Palette.button
+                canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+            }
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = cw * 0.04f
+            textPaint.color = if (sel) Palette.darker(Palette.button, 0.68f) else Palette.text
+            canvas.drawText(labels[i], r.centerX(), r.centerY() + textPaint.textSize * 0.36f, textPaint)
+            buttons.add(Btn(r) {
+                if (profile.homeSide != i) {
+                    profile.homeSide = i
+                    profile.save()
+                    sounds?.play(Sounds.Fx.TAP)
+                    invalidate()
+                }
+            })
+        }
+        textPaint.textAlign = Paint.Align.CENTER
     }
 
     private fun drawThemeTile(canvas: Canvas, t: Theme, r: RectF) {
